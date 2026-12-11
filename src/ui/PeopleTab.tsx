@@ -176,7 +176,7 @@ function ConsentButtons({
       value={[consent ?? 'unset']}
       onValueChange={(values) => {
         const next = values[0];
-        if (next === 'yes' || next === 'no') onChange(next);
+        if (next === 'yes' || next === 'no' || next === 'each') onChange(next);
         else if (next === 'unset') onChange(null);
       }}
     >
@@ -185,6 +185,9 @@ function ConsentButtons({
       </ToggleGroupItem>
       <ToggleGroupItem value="no" className={pressed}>
         no
+      </ToggleGroupItem>
+      <ToggleGroupItem value="each" className={pressed}>
+        ask each photo
       </ToggleGroupItem>
       <ToggleGroupItem value="unset" className={pressed}>
         unset

@@ -122,6 +122,19 @@ describe('backup schema', () => {
       ],
     };
     expect(parseBackup(backup).success).toBe(true);
+    expect(
+      parseBackup({
+        ...backup,
+        students: [{ id: 's', name: 'Ada', consent: 'each' as const }],
+        approvals: [{ studentId: 's', relPath: 'a.jpg', decision: 'approved' as const }],
+      }).success,
+    ).toBe(true);
+    expect(
+      parseBackup({
+        ...backup,
+        approvals: [{ studentId: 's', relPath: 'a.jpg', decision: 'maybe' }],
+      }).success,
+    ).toBe(false);
     expect(parseBackup({ ...backup, version: 2 }).success).toBe(false);
     expect(
       parseBackup({ ...backup, students: [{ id: 's', name: 'Ada', consent: 'maybe' }] }).success,

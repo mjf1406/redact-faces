@@ -1,6 +1,11 @@
 import { db } from '../db/db';
 import { jpegRelPath, exportScale } from '../engine/geometry';
-import { computeRedactionRects, isFaceResolved, scaleRects } from '../engine/redact';
+import {
+  computeRedactionRects,
+  isFaceResolved,
+  photoDecisionFrom,
+  scaleRects,
+} from '../engine/redact';
 import { allowExport } from '../engine/exportGate';
 import { fileByRelPath } from '../lib/files';
 import { createZipArchive } from './zip';
@@ -27,10 +32,11 @@ export async function runExport(
 ): Promise<ExportSummary> {
   const project = await db.projects.get(projectId);
   if (!project?.dirHandle) throw new Error('Reconnect the source folder before exporting.');
-  const [photos, faces, students] = await Promise.all([
+  const [photos, faces, students, approvals] = await Promise.all([
     db.photos.where('projectId').equals(projectId).toArray(),
     db.faces.where('projectId').equals(projectId).toArray(),
     db.students.where('projectId').equals(projectId).toArray(),
+    db.approvals.where('projectId').equals(projectId).toArray(),
   ]);
   const allowed = allowExport({ photos, faces, students }, { override: opts.override === true });
   if (!allowed)
@@ -57,7 +63,10 @@ export async function runExport(
       const photo = todo[index];
       onProgress(index, todo.length, photo.relPath);
       const photoFaces = faces.filter((face) => face.photoId === photo.id);
-      const rects = computeRedactionRects(photo, photoFaces, students, project.settings, opts);
+      const rects = computeRedactionRects(photo, photoFaces, students, project.settings, {
+        ...opts,
+        photoDecision: photoDecisionFrom(approvals),
+      });
       const unresolved = photoFaces.filter((face) => !isFaceResolved(face, studentIds)).length;
       const rel = jpegRelPath(photo.relPath, used);
       const file = await fileByRelPath(project.dirHandle, photo.relPath);

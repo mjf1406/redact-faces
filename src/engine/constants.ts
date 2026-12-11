@@ -59,7 +59,8 @@ export function defaultSettings(): ProjectSettings {
 
 export type DetectionMode = 'fast' | 'thorough' | 'maximum';
 export type ModelPack = 'fast' | 'accurate';
-export type Consent = 'yes' | 'no' | null;
+export type Consent = 'yes' | 'no' | 'each' | null;
+export type PhotoDecision = 'approved' | 'rejected';
 export type PhotoStatus = 'pending' | 'processing' | 'done' | 'error' | 'unsupported';
 export type FaceState = 'unassigned' | 'suggested' | 'confirmed' | 'safe' | 'falsePositive';
 export type FaceSource = 'detector' | 'manual';

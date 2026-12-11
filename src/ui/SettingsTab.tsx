@@ -36,6 +36,9 @@ export function SettingsTab({ projectId }: { projectId: string }) {
     [];
   const faces =
     useLiveQuery(() => db.faces.where('projectId').equals(projectId).toArray(), [projectId]) ?? [];
+  const approvals =
+    useLiveQuery(() => db.approvals.where('projectId').equals(projectId).toArray(), [projectId]) ??
+    [];
   const [storage, setStorage] = useState('Storage estimate unavailable.');
   const [message, setMessage] = useState<string | null>(null);
 
@@ -97,6 +100,11 @@ export function SettingsTab({ projectId }: { projectId: string }) {
                 studentId: face.studentId,
               })),
           })),
+          approvals: approvals.flatMap((row) => {
+            const photo = photos.find((item) => item.id === row.photoId);
+            if (!photo) return [];
+            return [{ studentId: row.studentId, relPath: photo.relPath, decision: row.decision }];
+          }),
         };
         const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);

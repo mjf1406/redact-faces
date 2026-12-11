@@ -7,6 +7,7 @@ export type ScanState = {
   total: number;
   current: string | null;
   message: string | null;
+  etaMs: number | null;
 };
 
 type UiState = {
@@ -34,6 +35,7 @@ const idleScan: ScanState = {
   total: 0,
   current: null,
   message: null,
+  etaMs: null,
 };
 
 export const useUi = create<UiState>((set) => ({

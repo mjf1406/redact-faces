@@ -8,10 +8,12 @@ const students: RedactStudent[] = [
   { id: 'yes', consent: 'yes' },
   { id: 'no', consent: 'no' },
   { id: 'unset', consent: null },
+  { id: 'each', consent: 'each' },
 ];
 
 function face(overrides: Partial<RedactFace>): RedactFace {
   return {
+    photoId: 'photo',
     source: 'detector',
     state: 'unassigned',
     studentId: null,
@@ -71,6 +73,12 @@ describe('redaction rule', () => {
       redacts: false,
     },
     {
+      name: 'confirmed each without an answer',
+      face: face({ state: 'confirmed', studentId: 'each', photoId: 'p1' }),
+      unresolved: false,
+      redacts: true,
+    },
+    {
       name: 'confirmed missing student',
       face: face({ state: 'confirmed', studentId: 'gone' }),
       unresolved: true,
@@ -111,5 +119,39 @@ describe('redaction rule', () => {
     expect(rects).toHaveLength(1);
     const suggestedYes = face({ state: 'suggested', suggestedStudentId: 'yes' });
     expect(shouldRedactFace(suggestedYes, students, { redactUnresolved: true })).toBe(true);
+  });
+
+  it('keeps an approved face and blacks out a rejected one', () => {
+    const approved = face({ state: 'confirmed', studentId: 'each', photoId: 'p1' });
+    const rejected = face({ state: 'confirmed', studentId: 'each', photoId: 'p2' });
+    const photoDecision = (studentId: string, photoId: string) => {
+      if (studentId !== 'each') return null;
+      if (photoId === 'p1') return 'approved' as const;
+      if (photoId === 'p2') return 'rejected' as const;
+      return null;
+    };
+    expect(shouldRedactFace(approved, students, { redactUnresolved: false, photoDecision })).toBe(
+      false,
+    );
+    expect(shouldRedactFace(rejected, students, { redactUnresolved: false, photoDecision })).toBe(
+      true,
+    );
+    expect(shouldRedactFace(approved, students, { redactUnresolved: false })).toBe(true);
+  });
+
+  it('hides every other face while one student looks', () => {
+    const opts = { redactUnresolved: false, viewerStudentId: 'yes' };
+    expect(shouldRedactFace(face({ state: 'confirmed', studentId: 'yes' }), students, opts)).toBe(
+      false,
+    );
+    expect(shouldRedactFace(face({ state: 'confirmed', studentId: 'no' }), students, opts)).toBe(
+      true,
+    );
+    expect(shouldRedactFace(face({ state: 'safe' }), students, opts)).toBe(true);
+    expect(shouldRedactFace(face({ state: 'falsePositive' }), students, opts)).toBe(true);
+    expect(shouldRedactFace(face({ state: 'unassigned' }), students, opts)).toBe(true);
+    expect(
+      shouldRedactFace(face({ state: 'suggested', suggestedStudentId: 'yes' }), students, opts),
+    ).toBe(true);
   });
 });

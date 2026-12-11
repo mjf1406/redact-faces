@@ -28,12 +28,21 @@ export async function createProject(name: string, modelPack: ModelPack) {
 }
 
 export async function deleteProject(projectId: string) {
-  await db.transaction('rw', db.projects, db.students, db.photos, db.faces, async () => {
-    await db.faces.where('projectId').equals(projectId).delete();
-    await db.photos.where('projectId').equals(projectId).delete();
-    await db.students.where('projectId').equals(projectId).delete();
-    await db.projects.delete(projectId);
-  });
+  await db.transaction(
+    'rw',
+    db.projects,
+    db.students,
+    db.photos,
+    db.faces,
+    db.approvals,
+    async () => {
+      await db.approvals.where('projectId').equals(projectId).delete();
+      await db.faces.where('projectId').equals(projectId).delete();
+      await db.photos.where('projectId').equals(projectId).delete();
+      await db.students.where('projectId').equals(projectId).delete();
+      await db.projects.delete(projectId);
+    },
+  );
   releaseProjectLock(projectId);
 }
 

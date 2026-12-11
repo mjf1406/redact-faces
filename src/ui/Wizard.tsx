@@ -1,25 +1,31 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useParams } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { db } from '../db/db';
+import { AskStep } from './AskStep';
 import { ExportTab } from './ExportTab';
 import { GuessStep } from './GuessStep';
 import { NameStep } from './NameStep';
 import { PermissionStep } from './PermissionStep';
 import { PhotosTab } from './PhotosTab';
 import { ReviewTab } from './ReviewTab';
+import { ScanStep } from './ScanStep';
 import { FLOW_STEPS } from './steps';
 import { useUi } from './store';
 
 export function Wizard() {
   const { projectId, step } = useParams({ from: '/p/$projectId/$step' });
+  const project = useLiveQuery(() => db.projects.get(projectId), [projectId]);
   const scan = useUi((state) => state.scan);
   const index = Math.max(
     0,
     FLOW_STEPS.findIndex((item) => item.id === step),
   );
   const current = FLOW_STEPS[index];
-  const nextDisabled = step === 'photos' && scan.running;
+  const nextDisabled =
+    (step === 'photos' && !project?.dirHandle) || (step === 'scan' && scan.running);
 
   return (
     <section className="flex flex-col gap-6">
@@ -29,7 +35,7 @@ export function Wizard() {
             Step {index + 1} of {FLOW_STEPS.length}
           </p>
         </Progress>
-        <ol className="hidden gap-2 md:grid md:grid-cols-6">
+        <ol className="hidden gap-2 md:grid md:grid-cols-8">
           {FLOW_STEPS.map((item, itemIndex) => (
             <li key={item.id}>
               <StepLink
@@ -69,9 +75,11 @@ export function Wizard() {
             <p className="text-sm text-muted-foreground">{current.help}</p>
           </div>
           {step === 'photos' ? <PhotosTab projectId={projectId} /> : null}
+          {step === 'scan' ? <ScanStep projectId={projectId} /> : null}
           {step === 'names' ? <NameStep projectId={projectId} /> : null}
           {step === 'guesses' ? <GuessStep projectId={projectId} /> : null}
           {step === 'permission' ? <PermissionStep projectId={projectId} /> : null}
+          {step === 'ask' ? <AskStep projectId={projectId} /> : null}
           {step === 'review' ? <ReviewTab projectId={projectId} /> : null}
           {step === 'export' ? <ExportTab projectId={projectId} /> : null}
         </div>

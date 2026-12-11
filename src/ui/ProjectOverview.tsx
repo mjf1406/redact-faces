@@ -27,13 +27,18 @@ export function ProjectOverview({ projectId }: { projectId: string }) {
     () => db.students.where('projectId').equals(projectId).toArray(),
     [projectId],
   );
-  if (!project || !photos || !faces || !students) return null;
+  const approvals = useLiveQuery(
+    () => db.approvals.where('projectId').equals(projectId).toArray(),
+    [projectId],
+  );
+  if (!project || !photos || !faces || !students || !approvals) return null;
 
   const progress = projectStepProgress({
     hasFolder: project.dirHandle != null,
     photos,
     faces,
     students,
+    approvals,
   });
   const byId = new Map(progress.map((item) => [item.id, item]));
   const start = wizardStartStep(progress);

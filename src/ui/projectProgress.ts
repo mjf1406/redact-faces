@@ -1,5 +1,6 @@
-import type { Consent, FaceState, PhotoStatus } from '../engine/constants';
+import type { Consent, FaceState, PhotoDecision, PhotoStatus } from '../engine/constants';
 import { isFaceResolved } from '../engine/redact';
+import { askPhotoCounts } from './askQueue';
 import { FLOW_STEPS, type FlowStep } from './steps';
 
 export type StepStatus = 'not-started' | 'in-progress' | 'done' | 'ready';
@@ -12,14 +13,20 @@ export type StepProgress = {
 };
 
 export type ProgressPhoto = { status: PhotoStatus };
-export type ProgressFace = { state: FaceState; studentId: string | null };
+export type ProgressFace = { state: FaceState; studentId: string | null; photoId?: string };
 export type ProgressStudent = { id: string; consent: Consent };
+export type ProgressApproval = {
+  studentId: string;
+  photoId: string;
+  decision: PhotoDecision;
+};
 
 export type ProgressInput = {
   hasFolder: boolean;
   photos: readonly ProgressPhoto[];
   faces: readonly ProgressFace[];
   students: readonly ProgressStudent[];
+  approvals: readonly ProgressApproval[];
 };
 
 function percent(done: number, total: number) {
@@ -31,18 +38,24 @@ function count(n: number, singular: string, plural: string) {
   return `${n} ${n === 1 ? singular : plural}`;
 }
 
-function photoProgress(input: ProgressInput): Omit<StepProgress, 'id'> {
+function folderProgress(input: ProgressInput): Omit<StepProgress, 'id'> {
+  if (!input.hasFolder) {
+    return { status: 'not-started', value: 0, detail: 'Choose a photo folder' };
+  }
+  return { status: 'done', value: 100, detail: 'Folder chosen' };
+}
+
+function scanProgress(input: ProgressInput): Omit<StepProgress, 'id'> {
+  if (!input.hasFolder) {
+    return { status: 'not-started', value: 0, detail: 'Choose a photo folder first' };
+  }
   const total = input.photos.length;
   const done = input.photos.filter((photo) => photo.status === 'done').length;
   const failed = input.photos.filter((photo) => photo.status === 'error').length;
   const unsupported = input.photos.filter((photo) => photo.status === 'unsupported').length;
   const waiting = total - done - failed - unsupported;
   if (total === 0) {
-    return {
-      status: 'not-started',
-      value: 0,
-      detail: input.hasFolder ? 'Start the scan' : 'Choose a photo folder',
-    };
+    return { status: 'not-started', value: 0, detail: 'Start the scan' };
   }
   const complete = waiting === 0 && failed === 0 && done > 0;
   let detail = `${done} of ${total} scanned`;
@@ -114,16 +127,43 @@ function permissionProgress(input: ProgressInput): Omit<StepProgress, 'id'> {
       : { status: 'not-started', value: 0, detail: 'Name a group first' };
   }
   const chosen = students.filter(
-    (student) => student.consent === 'yes' || student.consent === 'no',
+    (student) =>
+      student.consent === 'yes' || student.consent === 'no' || student.consent === 'each',
   ).length;
   if (chosen === students.length) {
-    return { status: 'done', value: 100, detail: 'Everyone has a yes or no' };
+    return { status: 'done', value: 100, detail: 'Everyone has a choice' };
   }
   const verb = chosen === 1 ? 'has' : 'have';
   return {
     status: chosen === 0 ? 'not-started' : 'in-progress',
     value: percent(chosen, students.length),
-    detail: `${chosen} of ${students.length} ${verb} a yes or no`,
+    detail: `${chosen} of ${students.length} ${verb} a choice`,
+  };
+}
+
+function askProgress(input: ProgressInput): Omit<StepProgress, 'id'> {
+  const askers = input.students.filter((student) => student.consent === 'each');
+  if (askers.length === 0) {
+    return { status: 'done', value: 100, detail: 'No one needs to approve photos' };
+  }
+  const { total, answered } = askPhotoCounts(input.students, input.faces, input.approvals);
+  if (total === 0) {
+    return { status: 'done', value: 100, detail: 'No named photos to approve' };
+  }
+  if (answered === total) {
+    return { status: 'done', value: 100, detail: 'Every photo has a yes or no' };
+  }
+  if (answered === 0) {
+    return {
+      status: 'not-started',
+      value: 0,
+      detail: total === 1 ? '1 photo needs a yes or no' : `${total} photos need a yes or no`,
+    };
+  }
+  return {
+    status: 'in-progress',
+    value: percent(answered, total),
+    detail: `${answered} of ${total} photos answered`,
   };
 }
 
@@ -191,10 +231,12 @@ function exportProgress(input: ProgressInput): Omit<StepProgress, 'id'> {
 }
 
 const builders: Record<FlowStep, (input: ProgressInput) => Omit<StepProgress, 'id'>> = {
-  photos: photoProgress,
+  photos: folderProgress,
+  scan: scanProgress,
   names: nameProgress,
   guesses: guessProgress,
   permission: permissionProgress,
+  ask: askProgress,
   review: reviewProgress,
   export: exportProgress,
 };

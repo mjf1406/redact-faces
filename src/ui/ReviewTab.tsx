@@ -9,7 +9,13 @@ import { cn } from '@/lib/utils';
 import { db } from '../db/db';
 import { addManualRegion, addStudent, assignFaces, markFaces } from '../db/mutate';
 import { WrongStudent } from './WrongStudent';
-import { computeRedactionRects, isFaceResolved, shouldRedactFace } from '../engine/redact';
+import {
+  computeRedactionRects,
+  isFaceResolved,
+  photoDecisionFrom,
+  shouldRedactFace,
+  type RedactOptions,
+} from '../engine/redact';
 import { fileByRelPath } from '../lib/files';
 import type { FaceRecord, PhotoRecord, StudentRecord } from '../domain';
 import { useUi } from './store';
@@ -34,6 +40,13 @@ export function ReviewTab({ projectId }: { projectId: string }) {
       () => db.students.where('projectId').equals(projectId).sortBy('name'),
       [projectId],
     ) ?? [];
+  const approvals =
+    useLiveQuery(() => db.approvals.where('projectId').equals(projectId).toArray(), [projectId]) ??
+    [];
+  const redactOpts: RedactOptions = {
+    redactUnresolved: false,
+    photoDecision: photoDecisionFrom(approvals),
+  };
   const filter = useUi((state) => state.reviewFilter);
   const setFilter = useUi((state) => state.setReviewFilter);
   const index = useUi((state) => state.reviewIndex);
@@ -41,7 +54,9 @@ export function ReviewTab({ projectId }: { projectId: string }) {
   const [preview, setPreview] = useState(false);
   const [draw, setDraw] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const filtered = photos.filter((photo) => photoMatches(photo, faces, students, filter));
+  const filtered = photos.filter((photo) =>
+    photoMatches(photo, faces, students, filter, redactOpts),
+  );
   const safeIndex = Math.min(index, Math.max(0, filtered.length - 1));
   const photo = filtered[safeIndex];
   const photoFaces = faces.filter((face) => face.photoId === photo?.id);
@@ -120,6 +135,7 @@ export function ReviewTab({ projectId }: { projectId: string }) {
           faces={photoFaces}
           students={students}
           padding={project.settings.redactionPadding}
+          redactOpts={redactOpts}
           preview={preview}
           draw={draw}
           onPick={setSelectedId}
@@ -156,13 +172,14 @@ function photoMatches(
   faces: FaceRecord[],
   students: StudentRecord[],
   filter: 'all' | 'unresolved' | 'redactions' | 'errors',
+  redactOpts: RedactOptions,
 ) {
   if (filter === 'all') return true;
   if (filter === 'errors') return photo.status === 'error' || photo.status === 'unsupported';
   const mine = faces.filter((face) => face.photoId === photo.id);
   const ids = new Set(students.map((student) => student.id));
   if (filter === 'unresolved') return mine.some((face) => !isFaceResolved(face, ids));
-  return mine.some((face) => shouldRedactFace(face, students, { redactUnresolved: false }));
+  return mine.some((face) => shouldRedactFace(face, students, redactOpts));
 }
 
 function Viewer({
@@ -171,6 +188,7 @@ function Viewer({
   faces,
   students,
   padding,
+  redactOpts,
   preview,
   draw,
   onPick,
@@ -181,6 +199,7 @@ function Viewer({
   faces: FaceRecord[];
   students: StudentRecord[];
   padding: number;
+  redactOpts: RedactOptions;
   preview: boolean;
   draw: boolean;
   onPick: (id: string) => void;
@@ -215,13 +234,7 @@ function Viewer({
   }, [photo.id, photo.relPath, projectHandle]);
 
   const rects = preview
-    ? computeRedactionRects(
-        photo,
-        faces,
-        students,
-        { redactionPadding: padding },
-        { redactUnresolved: false },
-      )
+    ? computeRedactionRects(photo, faces, students, { redactionPadding: padding }, redactOpts)
     : [];
 
   function toPhoto(event: PointerEvent<HTMLDivElement>) {
@@ -289,7 +302,7 @@ function Viewer({
           type="button"
           key={face.id}
           variant="outline"
-          className={boxClass(face, students, preview)}
+          className={boxClass(face, students, preview, redactOpts)}
           style={{
             left: `${face.box.x * 100}%`,
             top: `${face.box.y * 100}%`,
@@ -303,12 +316,17 @@ function Viewer({
   );
 }
 
-function boxClass(face: FaceRecord, students: StudentRecord[], preview: boolean) {
-  if (preview && shouldRedactFace(face, students, { redactUnresolved: false })) {
+function boxClass(
+  face: FaceRecord,
+  students: StudentRecord[],
+  preview: boolean,
+  redactOpts: RedactOptions,
+) {
+  if (preview && shouldRedactFace(face, students, redactOpts)) {
     return cn(frame, 'border-red-500');
   }
   if (face.state === 'safe') return cn(frame, 'border-sky-500');
-  if (shouldRedactFace(face, students, { redactUnresolved: false })) {
+  if (shouldRedactFace(face, students, redactOpts)) {
     return cn(frame, 'border-red-500');
   }
   const ids = new Set(students.map((student) => student.id));

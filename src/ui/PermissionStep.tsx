@@ -53,7 +53,8 @@ export function PermissionStep({ projectId }: { projectId: string }) {
               value={student.consent ? [student.consent] : []}
               onValueChange={(values) => {
                 const next = values[0];
-                if (next === 'yes' || next === 'no') void setConsent(student.id, next);
+                if (next === 'yes' || next === 'no' || next === 'each')
+                  void setConsent(student.id, next);
               }}
             >
               <ToggleGroupItem value="yes" className={pressed}>
@@ -61,6 +62,9 @@ export function PermissionStep({ projectId }: { projectId: string }) {
               </ToggleGroupItem>
               <ToggleGroupItem value="no" className={pressed}>
                 No, black out
+              </ToggleGroupItem>
+              <ToggleGroupItem value="each" className={pressed}>
+                Ask each photo
               </ToggleGroupItem>
             </ToggleGroup>
           </div>

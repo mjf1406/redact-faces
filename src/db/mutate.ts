@@ -1,4 +1,4 @@
-import type { Consent, FaceState } from '../engine/constants';
+import type { Consent, FaceState, PhotoDecision } from '../engine/constants';
 import { createId } from '../lib/id';
 import { refreshSuggestions } from '../scan/suggestions';
 import { db } from './db';
@@ -23,27 +23,54 @@ export async function renameStudent(studentId: string, name: string) {
   await db.students.update(studentId, { name: trimmed });
 }
 
+export async function setPhotoDecision(
+  projectId: string,
+  studentId: string,
+  photoId: string,
+  decision: PhotoDecision,
+) {
+  const existing = await db.approvals
+    .where('[studentId+photoId]')
+    .equals([studentId, photoId])
+    .first();
+  if (existing) {
+    await db.approvals.update(existing.id, { decision });
+    return;
+  }
+  await db.approvals.add({ id: createId(), projectId, studentId, photoId, decision });
+}
+
 export async function deleteStudent(studentId: string) {
   const student = await db.students.get(studentId);
   if (!student) return;
-  await db.transaction('rw', db.students, db.faces, async () => {
+  await db.transaction('rw', db.students, db.faces, db.approvals, async () => {
     await db.students.delete(studentId);
     await db.faces.where('studentId').equals(studentId).modify({
       studentId: null,
       state: 'unassigned',
     });
+    await db.approvals.where('studentId').equals(studentId).delete();
   });
   await refreshSuggestions(student.projectId);
 }
 
 export async function mergeStudents(projectId: string, keepId: string, dropId: string) {
   if (keepId === dropId) return;
-  await db.transaction('rw', db.students, db.faces, async () => {
+  await db.transaction('rw', db.students, db.faces, db.approvals, async () => {
     await db.faces.where('studentId').equals(dropId).modify({ studentId: keepId });
     await db.faces
       .where('suggestedStudentId')
       .equals(dropId)
       .modify({ suggestedStudentId: keepId });
+    const dropped = await db.approvals.where('studentId').equals(dropId).toArray();
+    for (const row of dropped) {
+      const kept = await db.approvals
+        .where('[studentId+photoId]')
+        .equals([keepId, row.photoId])
+        .first();
+      if (kept) await db.approvals.delete(row.id);
+      else await db.approvals.update(row.id, { studentId: keepId });
+    }
     await db.students.delete(dropId);
   });
   await refreshSuggestions(projectId);

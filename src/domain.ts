@@ -7,6 +7,7 @@ import type {
   ModelPack,
   NormBox,
   NormPoint,
+  PhotoDecision,
   PhotoStatus,
   ProjectSettings,
 } from './engine/constants';
@@ -14,6 +15,7 @@ import type {
 export type {
   Consent,
   DetectionMode,
+  PhotoDecision,
   FaceSource,
   FaceState,
   MaxExportDimension,
@@ -38,6 +40,14 @@ export type StudentRecord = {
   projectId: string;
   name: string;
   consent: Consent;
+};
+
+export type PhotoApprovalRecord = {
+  id: string;
+  projectId: string;
+  studentId: string;
+  photoId: string;
+  decision: PhotoDecision;
 };
 
 export type PhotoRecord = {
@@ -75,7 +85,7 @@ export type FaceRecord = {
 
 export type RedactFace = Pick<
   FaceRecord,
-  'source' | 'state' | 'studentId' | 'suggestedStudentId' | 'box' | 'kps'
+  'photoId' | 'source' | 'state' | 'studentId' | 'suggestedStudentId' | 'box' | 'kps'
 >;
 
 export type RedactStudent = Pick<StudentRecord, 'id' | 'consent'>;

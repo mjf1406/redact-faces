@@ -1,11 +1,18 @@
-export type FlowStep = 'photos' | 'names' | 'guesses' | 'permission' | 'review' | 'export';
+export type FlowStep =
+  'photos' | 'scan' | 'names' | 'guesses' | 'permission' | 'ask' | 'review' | 'export';
 
 export const FLOW_STEPS: { id: FlowStep; label: string; title: string; help: string }[] = [
   {
     id: 'photos',
     label: 'Photos',
-    title: 'Choose the class photos',
-    help: 'Pick the folder, then start the scan. The first scan downloads the face model and can take a while.',
+    title: 'Add the photo folder',
+    help: 'Choose the folder of class photos, then continue.',
+  },
+  {
+    id: 'scan',
+    label: 'Scan',
+    title: 'Scan the photos',
+    help: 'The scan runs on this computer. Keep this page open until it finishes.',
   },
   {
     id: 'names',
@@ -23,7 +30,13 @@ export const FLOW_STEPS: { id: FlowStep; label: string; title: string; help: str
     id: 'permission',
     label: 'Permission',
     title: 'Who can be shown',
-    help: 'Yes means this person stays visible. No, or no choice, means the face is blacked out.',
+    help: 'Yes means this person stays visible. Ask each photo means you call them over to say yes or no for every photo. No, or no choice, means the face is blacked out.',
+  },
+  {
+    id: 'ask',
+    label: 'Ask',
+    title: 'Ask each student',
+    help: 'Call over each student who must approve their own photos. Everyone else is blacked out. Yes keeps this student visible in that photo. No blacks them out.',
   },
   {
     id: 'review',

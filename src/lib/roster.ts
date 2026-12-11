@@ -7,14 +7,16 @@ export function parseRoster(text: string): RosterRow[] {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const match = /^(.*),\s*(yes|no)\s*$/i.exec(line);
+    const match = /^(.*),\s*(yes|no|ask)\s*$/i.exec(line);
     if (!match) {
       rows.push({ name: line, consent: null });
       continue;
     }
     const name = match[1].trim();
     if (!name) continue;
-    rows.push({ name, consent: match[2].toLowerCase() === 'yes' ? 'yes' : 'no' });
+    const word = match[2].toLowerCase();
+    const consent = word === 'yes' ? 'yes' : word === 'ask' ? 'each' : 'no';
+    rows.push({ name, consent });
   }
   return rows;
 }

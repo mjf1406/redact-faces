@@ -24,9 +24,18 @@ export const backupSchema = z.object({
     z.object({
       id: z.string().min(1),
       name: z.string(),
-      consent: z.enum(['yes', 'no']).nullable(),
+      consent: z.enum(['yes', 'no', 'each']).nullable(),
     }),
   ),
+  approvals: z
+    .array(
+      z.object({
+        studentId: z.string().min(1),
+        relPath: z.string().min(1),
+        decision: z.enum(['approved', 'rejected']),
+      }),
+    )
+    .optional(),
   photos: z.array(
     z.object({
       relPath: z.string().min(1),

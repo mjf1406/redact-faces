@@ -10,6 +10,12 @@ describe('parseRoster', () => {
     ]);
   });
 
+  it('reads ask as each photo', () => {
+    expect(parseRoster('Katherine Johnson, ask')).toEqual([
+      { name: 'Katherine Johnson', consent: 'each' },
+    ]);
+  });
+
   it('keeps a comma that is not a consent value', () => {
     expect(parseRoster('Hopper, Grace')).toEqual([{ name: 'Hopper, Grace', consent: null }]);
   });

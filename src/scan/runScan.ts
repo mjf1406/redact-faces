@@ -4,6 +4,7 @@ import { getEngine } from '../engine/engineClient';
 import { embeddingModelId } from '../engine/models';
 import { collectImages, readPermission } from '../lib/files';
 import { createId } from '../lib/id';
+import { estimateRemainingMs } from '../ui/eta';
 import { useUi } from '../ui/store';
 import { refreshSuggestions } from './suggestions';
 
@@ -30,6 +31,7 @@ export async function scanProject(projectId: string) {
       total: 0,
       current: 'Loading models',
       message: null,
+      etaMs: null,
     },
   });
   try {
@@ -70,6 +72,7 @@ export async function scanProject(projectId: string) {
         });
       } else if (prior.size !== file.size || prior.lastModified !== file.lastModified) {
         await db.faces.where('photoId').equals(prior.id).delete();
+        await db.approvals.where('photoId').equals(prior.id).delete();
         await db.photos.update(prior.id, {
           size: file.size,
           lastModified: file.lastModified,
@@ -84,6 +87,7 @@ export async function scanProject(projectId: string) {
     for (const photo of existing) {
       if (seen.has(photo.relPath)) continue;
       await db.faces.where('photoId').equals(photo.id).delete();
+      await db.approvals.where('photoId').equals(photo.id).delete();
       await db.photos.delete(photo.id);
     }
     const photos = await db.photos.where('projectId').equals(projectId).toArray();
@@ -99,8 +103,10 @@ export async function scanProject(projectId: string) {
         total: photos.length,
         current: null,
         message: null,
+        etaMs: null,
       },
     });
+    const samples: number[] = [];
     const handles = new Map(images.map((image) => [image.relPath, image.handle]));
     for (const photo of queue) {
       if (scanControl.cancel) break;
@@ -116,6 +122,7 @@ export async function scanProject(projectId: string) {
       }));
       await db.photos.update(photo.id, { status: 'processing', error: null });
       await engine.clearCancel();
+      const started = performance.now();
       try {
         const file = await handle.getFile();
         const result = await engine.processPhoto(file, file.name, project.settings.detectionMode);
@@ -164,8 +171,10 @@ export async function scanProject(projectId: string) {
         }
         await db.photos.update(photo.id, { status: 'error', error: message });
       }
+      samples.push(Math.max(0, performance.now() - started));
       done += 1;
-      useUi.setState((state) => ({ scan: { ...state.scan, done } }));
+      const etaMs = estimateRemainingMs(samples, photos.length - done);
+      useUi.setState((state) => ({ scan: { ...state.scan, done, etaMs } }));
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     if (!scanControl.cancel) await refreshSuggestions(projectId);
@@ -174,7 +183,7 @@ export async function scanProject(projectId: string) {
   } finally {
     scanControl.paused = false;
     useUi.setState((state) => ({
-      scan: { ...state.scan, running: false, paused: false, current: null },
+      scan: { ...state.scan, running: false, paused: false, current: null, etaMs: null },
     }));
   }
 }

@@ -26,7 +26,8 @@ import type { ExportSummary } from '../export/runExport';
 import { runExport } from '../export/runExport';
 import { zipDownloadName } from '../export/zip';
 import { canExport, canOverrideExport, exportBlockers } from '../engine/exportGate';
-import { computeRedactionRects } from '../engine/redact';
+import { computeRedactionRects, photoDecisionFrom } from '../engine/redact';
+import { askPhotoCounts } from './askQueue';
 import { RESPONSIBILITY } from '../gate/copy';
 import { useUi } from './store';
 
@@ -46,6 +47,14 @@ export function ExportTab({ projectId }: { projectId: string }) {
   const students =
     useLiveQuery(() => db.students.where('projectId').equals(projectId).toArray(), [projectId]) ??
     [];
+  const approvals =
+    useLiveQuery(() => db.approvals.where('projectId').equals(projectId).toArray(), [projectId]) ??
+    [];
+  const exportRedact = {
+    redactUnresolved: false as const,
+    photoDecision: photoDecisionFrom(approvals),
+  };
+  const waiting = askPhotoCounts(students, faces, approvals).waiting;
   const navigate = useNavigate();
   const setReviewIndex = useUi((state) => state.setReviewIndex);
   const [summary, setSummary] = useState<ExportSummary | null>(null);
@@ -70,7 +79,7 @@ export function ExportTab({ projectId }: { projectId: string }) {
             faces.filter((face) => face.photoId === samplePhoto.id),
             students,
             project.settings,
-            { redactUnresolved: false },
+            exportRedact,
           ),
         }
       : null;
@@ -102,9 +111,7 @@ export function ExportTab({ projectId }: { projectId: string }) {
     faces.some(
       (face) =>
         face.photoId === photo.id &&
-        computeRedactionRects(photo, [face], students, project.settings, {
-          redactUnresolved: false,
-        }).length > 0,
+        computeRedactionRects(photo, [face], students, project.settings, exportRedact).length > 0,
     ),
   );
   const dimension = String(project.settings.maxExportDimension ?? 'original');
@@ -120,6 +127,13 @@ export function ExportTab({ projectId }: { projectId: string }) {
         </li>
         <li>{blockers.unresolvedFaceIds.length} unresolved faces.</li>
         <li>{unset} students have unset consent. Unset is treated as no.</li>
+        {waiting > 0 ? (
+          <li>
+            {waiting === 1
+              ? '1 photo is still waiting for a student. That face will be blacked out.'
+              : `${waiting} photos are still waiting for a student. Those faces will be blacked out.`}
+          </li>
+        ) : null}
         <li>
           {photos.filter((photo) => photo.status === 'unsupported').length} unsupported photos. They
           are never exported.

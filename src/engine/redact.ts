@@ -1,8 +1,28 @@
-import { REDACTION_SHIFT_UP, type NormPoint, type ProjectSettings } from './constants';
+import {
+  REDACTION_SHIFT_UP,
+  type NormPoint,
+  type PhotoDecision,
+  type ProjectSettings,
+} from './constants';
 import type { RedactFace, RedactStudent } from '../domain';
 import type { PixelRect } from './constants';
 
-export type RedactOptions = { redactUnresolved: boolean };
+export type RedactOptions = {
+  redactUnresolved: boolean;
+  /** Missing or not `approved` means black out a student whose permission is `each`. */
+  photoDecision?: (studentId: string, photoId: string) => PhotoDecision | null;
+  /** Display only. Black out every face that is not this student's confirmed face. */
+  viewerStudentId?: string;
+};
+
+export function photoDecisionFrom(
+  approvals: readonly { studentId: string; photoId: string; decision: PhotoDecision }[],
+) {
+  const map = new Map(
+    approvals.map((row) => [`${row.studentId}\0${row.photoId}`, row.decision] as const),
+  );
+  return (studentId: string, photoId: string) => map.get(`${studentId}\0${photoId}`) ?? null;
+}
 
 export function isFaceResolved(
   face: Pick<RedactFace, 'state' | 'studentId'>,
@@ -59,9 +79,19 @@ export function shouldRedactFace(
   students: readonly RedactStudent[],
   opts: RedactOptions,
 ) {
+  if (opts.viewerStudentId) {
+    return !(face.state === 'confirmed' && face.studentId === opts.viewerStudentId);
+  }
   if (face.state === 'safe' || face.state === 'falsePositive') return false;
   if (face.source === 'manual') return true;
-  if (face.state === 'confirmed') return consentOf(students, face.studentId) !== 'yes';
+  if (face.state === 'confirmed') {
+    const consent = consentOf(students, face.studentId);
+    if (consent === 'each') {
+      if (!face.studentId || !face.photoId) return true;
+      return opts.photoDecision?.(face.studentId, face.photoId) !== 'approved';
+    }
+    return consent !== 'yes';
+  }
   if (face.state === 'suggested' && consentOf(students, face.suggestedStudentId) !== 'yes')
     return true;
   const studentIds = new Set(students.map((student) => student.id));

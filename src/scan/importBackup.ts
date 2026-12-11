@@ -38,9 +38,11 @@ export async function importBackup(
   const engine = getEngine();
   await engine.init(pack);
   const unmatched: string[] = [];
+  const photoIdsByPath = new Map<string, string>();
   for (const photo of backup.photos) {
     const match = files.find((file) => file.relPath === photo.relPath && file.size === photo.size);
     const photoId = createId();
+    photoIdsByPath.set(photo.relPath, photoId);
     if (!match) {
       unmatched.push(photo.relPath);
       await db.photos.add({
@@ -91,6 +93,24 @@ export async function importBackup(
         suggestionScore: null,
         source: face.source,
       })),
+    );
+  }
+  const approvals = backup.approvals ?? [];
+  if (approvals.length > 0) {
+    await db.approvals.bulkAdd(
+      approvals.flatMap((row) => {
+        const photoId = photoIdsByPath.get(row.relPath);
+        if (!photoId) return [];
+        return [
+          {
+            id: createId(),
+            projectId,
+            studentId: row.studentId,
+            photoId,
+            decision: row.decision,
+          },
+        ];
+      }),
     );
   }
   await refreshSuggestions(projectId);
